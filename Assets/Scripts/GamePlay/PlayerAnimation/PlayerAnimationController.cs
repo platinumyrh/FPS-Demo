@@ -46,11 +46,14 @@ public class PlayerAnimationController : MonoBehaviour
         float forwardAmount = inputDir.y;
         float strafeAmount = inputDir.x;
 
-        animator.SetBool(HashRunning, isRunning);
-        animator.SetFloat(HashHorizontal, forwardAmount, 0.1f, Time.deltaTime);
-        animator.SetFloat(HashVertical, strafeAmount, 0.1f, Time.deltaTime);
-        animator.SetFloat(HashMovement, 1, 0.1f, Time.deltaTime);
-        animator.SetFloat(HashPlayRate, 1, 0.1f, Time.deltaTime);
+        if (animator != null)
+        {
+            animator.SetBool(HashRunning, isRunning);
+            animator.SetFloat(HashHorizontal, forwardAmount, 0.1f, Time.deltaTime);
+            animator.SetFloat(HashVertical, strafeAmount, 0.1f, Time.deltaTime);
+            animator.SetFloat(HashMovement, 1, 0.1f, Time.deltaTime);
+            animator.SetFloat(HashPlayRate, 1, 0.1f, Time.deltaTime);
+        }
 
         SyncBodyLocomotion(forwardAmount, strafeAmount, isRunning);
     }
@@ -89,6 +92,13 @@ public class PlayerAnimationController : MonoBehaviour
     }
 
     public void StopShoot() { }
+
+    /// <summary>供 AI 调用：仅播放 TP 身体开火动画（无 FP 部分）</summary>
+    public void PlayTPFireAnim()
+    {
+        if (bodyAnimator != null)
+            bodyAnimator.CrossFade(HashTPFire, 0.1f, -1, 0f);
+    }
 
     public void ApplyReload(bool isEmpty)
     {
@@ -129,6 +139,10 @@ public class PlayerAnimationController : MonoBehaviour
     private Animator tpGunAnimator;
     private GunAnimationController tpGunAnimController;
     private Transform activeTPModel; // 当前激活的 TP 枪模型
+
+    /// <summary>供外部（如 EnemyShooting）获取当前激活的 TP 枪模型</summary>
+    public Transform ActiveTPModel => activeTPModel;
+    public GunAnimationController TPGunAnimController => tpGunAnimController;
 
     // 脊椎倾斜比例（静态只读，避免每帧分配数组）
     private static readonly float[] SpineRatios = { 0.20f, 0.35f, 0.45f };
@@ -218,6 +232,23 @@ public class PlayerAnimationController : MonoBehaviour
             if (handRBone != null)
                 gripPosOffset = handRBone.InverseTransformPoint(newModel.position);
         }
+    }
+
+    /// <summary>
+    /// 供 Enemy 初始化使用：激活 tpWeaponContainer 下第一个子物体作为默认武器。
+    /// </summary>
+    public void EquipDefaultWeapon()
+    {
+        if (tpWeaponContainer == null || tpWeaponContainer.childCount == 0) return;
+
+        Transform firstWeapon = tpWeaponContainer.GetChild(0);
+        firstWeapon.gameObject.SetActive(true);
+        activeTPModel = firstWeapon;
+        tpGunAnimator = firstWeapon.GetComponent<Animator>();
+        tpGunAnimController = firstWeapon.GetComponent<GunAnimationController>();
+
+        if (handRBone != null)
+            gripPosOffset = handRBone.InverseTransformPoint(firstWeapon.position);
     }
 
     public void PlayLand()

@@ -1,16 +1,11 @@
-﻿﻿using System.Collections;
-using System.Collections.Generic;
-using System.Net.NetworkInformation;
-using Unity.VisualScripting;
-using UnityEditor.Purchasing;
-using UnityEngine;
+﻿using UnityEngine;
 
 public class PlayerController : MonoBehaviour
 {
     private Camera playerCamera;
     private Animator animator;
-    private CharacterController characterController; // 引用根对象上的CC
     private PlayerAnimationController animationController; // 引用子对象上的动画控制器
+    private CharacterMovement movement;               // 移动组件（CC 物理 + 动画驱动）
 
     [Header("视角设置")]
     [SerializeField] private float mouseSensitivity = 1.0f; // 鼠标灵敏度系数
@@ -18,22 +13,10 @@ public class PlayerController : MonoBehaviour
     [SerializeField] private float maxPitch = 85f;          // 低头最大角度
 
     [Header("移动设置")]
-    [SerializeField] private float moveSpeed = 5f;         // 移动速度
-    [SerializeField] private float runMultiplier = 1.5f;    // 奔跑时的速度倍率
     [SerializeField] private bool isRunning;           // 是否正在奔跑
-    [SerializeField] private bool isCrouching;          // 是否正在蹲下（后续功能预留）
     private Vector2 currentInputMove; // 缓存当前的移动输入，在 Update 中统一处理
 
-    [Header("跳跃相关")]
-    [SerializeField] private float jumpHeight = 1.5f;       // 想跳跃的物理高度（米）
-    [SerializeField] private float gravity = -9.81f;      // 重力加速度
-    [SerializeField] private bool isGrounded;           // 是否在地面上
-    private float verticalVelocity;   // 当前垂直方向的速度（Y轴速度）
-
     [Header("下蹲设置")]
-    [SerializeField] private float standHeight = 2.0f;
-    [SerializeField] private float crouchHeight = 1.2f;
-    // 建议在 Player 下单独建一个 CameraRoot 空物体放相机，或者直接引用相机
     [SerializeField] private Transform cameraTransform;
 
     [Header("战斗相关")]
@@ -51,15 +34,9 @@ public class PlayerController : MonoBehaviour
     [Header("后坐力管理器")]
     private RecoilController recoilController;
 
-    
-    
     public GunBase currentWeapon { get; set; }
-    private float cameraPitch = 0f;       // 累积相机的上下旋转量量值
+    private float cameraPitch = 0f;       // 累积相机的上下旋转量
     private bool isCursorLocked = true;   // 鼠标锁定状态变量
-
-
-
-
 
     private void Awake()
     {
@@ -68,9 +45,9 @@ public class PlayerController : MonoBehaviour
     private void Start()
     {
         playerCamera = GetComponentInChildren<Camera>();
-        characterController = GetComponentInParent<CharacterController>();
         animator = GetComponentInChildren<Animator>();
         animationController = GetComponentInChildren<PlayerAnimationController>();
+        movement = GetComponent<CharacterMovement>();
         interactionDetector = GetComponent<InteractionDetector>();
         recoilController = GetComponent<RecoilController>();
 
@@ -81,17 +58,12 @@ public class PlayerController : MonoBehaviour
         isAiming = false;
         isShooting = false;
         isRunning = false;
-        isCrouching = false;
 
         if (bodyTransform != null)
         {
             int localBodyLayer = LayerMask.NameToLayer("LocalBody");
             SetLayerRecursive(bodyTransform, localBodyLayer);
         }
-
-
-   
-
     }
     private void OnEnable()
     {
@@ -183,7 +155,7 @@ public class PlayerController : MonoBehaviour
             }
         }
 
-        ApplyMovementAndGravity();
+        movement.Tick(currentInputMove, isRunning, isAiming);
     }
 
     private void OnMove(InputEventData data)
@@ -197,15 +169,7 @@ public class PlayerController : MonoBehaviour
 
     private void OnJump(InputActionData data)
     {
-        //Debug.Log("跳跃！");
-        // 处理跳跃逻辑...
-        // 只有当在地面上时，才允许起跳
-        if (isGrounded)
-        {
-            // 根据公式：v = sqrt(h * -2 * g) 计算出达到特定高度所需的起跳初速度
-            verticalVelocity = Mathf.Sqrt(jumpHeight * -2f * gravity);
-            //Debug.Log("跳跃成功！起跳速度：" + verticalVelocity);
-        }
+        movement.Jump();
     }
     private void OnRun(InputHoldingData data)
     {
@@ -223,66 +187,13 @@ public class PlayerController : MonoBehaviour
     }
     private void OnCrouch(InputActionData data)
     {
-        isCrouching = !isCrouching;
-
-        float targetHeight = isCrouching ? crouchHeight : standHeight;
-        characterController.height = targetHeight;
-        characterController.center = new Vector3(0, targetHeight / 2f, 0);
-
-        animationController.ApplyCrouch(isCrouching);
+        movement.ToggleCrouch();
     }
 
 
     private void OnInteract(InputActionData data)
     {
         interactionDetector.TryInteract(this);
-    }
-    /// <summary>
-    /// 每帧执行：将水平移动、重力、跳跃速度结合，最终传给 CharacterController
-    /// </summary>
-    private void ApplyMovementAndGravity()
-    {
-        if (characterController == null) return;
-
-        // 检测是否在地面上（直接使用 CC 自带的 isGrounded 属性）
-        bool wasGrounded = isGrounded;
-        isGrounded = characterController.isGrounded;
-        if (!wasGrounded && isGrounded)
-            animationController?.PlayLand();
-
-        if (isGrounded && verticalVelocity < 0)
-        {
-            // 当人在地面上时，给一个微小的向下压的速度（比如 -2f），防止人在走斜坡时“悬空”导致 isGrounded 忽真忽假
-            verticalVelocity = -2f;
-        }
-        else
-        {
-            // 如果在空中，持续每帧累加重力加速度（注意：物理公式需要乘以 Time.deltaTime）
-            verticalVelocity += gravity * Time.deltaTime;
-        }
-
-        //  计算水平移动向量 (X 和 Z 轴)
-        Vector3 moveMovement = transform.right * currentInputMove.x + transform.forward * currentInputMove.y;
-
-        bool actualRunning = isRunning && currentInputMove.magnitude > 0.1f;
-        float currentSpeed = moveSpeed;
-        if (actualRunning && !isAiming)
-        {
-            currentSpeed = moveSpeed * runMultiplier;
-        }
-        else if (isAiming)
-        {
-            currentSpeed = moveSpeed * 0.5f; // 瞄准时走得慢
-            actualRunning = false;          // 瞄准时强制不能处于奔跑动画状态
-        }
-
-        Vector3 finalVelocity = moveMovement * currentSpeed;
-        finalVelocity.y = verticalVelocity;
-
-        characterController.Move(finalVelocity * Time.deltaTime);
-
-        // 驱动移动动画
-        animationController.ApplyLocomotion(currentInputMove, actualRunning);
     }
 
 
