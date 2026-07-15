@@ -100,6 +100,14 @@ public class PlayerAnimationController : MonoBehaviour
             bodyAnimator.CrossFade(HashTPFire, 0.1f, -1, 0f);
     }
 
+    /// <summary>供 AI 调用：仅播放 TP 身体换弹动画 + 枪机械动画（无 FP 部分）</summary>
+    public void PlayTPReloadAnim(bool isEmpty)
+    {
+        if (bodyAnimator != null)
+            bodyAnimator.CrossFade(isEmpty ? HashTPReloadEmpty : HashTPReload, 0.1f);
+        tpGunAnimController?.PlayReload(isEmpty);
+    }
+
     public void ApplyReload(bool isEmpty)
     {
         animator.CrossFade(isEmpty ? HashReloadEmpty : HashReload, 0.1f);

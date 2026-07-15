@@ -23,17 +23,6 @@ public class GroundWeaponPickup : MonoBehaviour,IInteractable
 
     private bool didSetup;
 
-    [Header("可视化设置")]
-    [Tooltip("悬浮旋转动画速度（度/秒）")]
-    [SerializeField] private float rotateSpeed = 60f;
-    [Tooltip("悬浮动画幅度")]
-    [SerializeField] private float floatAmplitude = 0.15f;
-    [Tooltip("悬浮动画速度")]
-    [SerializeField] private float floatSpeed = 1.5f;
-
-    private Vector3 startPosition;
-    private float spawnTime;
-
 
     #region 初始化
 
@@ -44,32 +33,19 @@ public class GroundWeaponPickup : MonoBehaviour,IInteractable
 
         // 如果 weaponId 为空，说明没配置，跳过
         if (string.IsNullOrEmpty(weaponId))
-        {
-          //  Debug.LogWarning("[GroundWeaponPickup] weaponId 为空，跳过自初始化。请检查 Inspector 配置。");
             return;
-        }
 
-        //Debug.Log($"[GroundWeaponPickup] Start自初始化 — weaponId={weaponId}, type={weaponType}, 弹夹={savedCurrentAmmo}, 备弹={savedTotalAmmo}, modelPath={modelPath}");
-
-        startPosition = transform.position;
-        spawnTime = Time.time;
-
-        Setup(weaponId, weaponType, savedCurrentAmmo, savedTotalAmmo, modelPath);
+        Setup(weaponId, weaponType, savedCurrentAmmo, savedTotalAmmo);
+        LoadVisualModel(modelPath);
     }
 
-    public void Setup(string id, WeaponType type, int currentAmmo, int totalAmmo, string modelPath)
+    public void Setup(string id, WeaponType type, int currentAmmo, int totalAmmo)
     {
         this.weaponId = id;
         this.weaponType = type;
         this.savedCurrentAmmo = currentAmmo;
         this.savedTotalAmmo = totalAmmo;
-        this.modelPath = modelPath;
         didSetup = true;
-
-        startPosition = transform.position;
-        spawnTime = Time.time;
-
-        LoadVisualModel(modelPath);
     }
 
     #region 模型加载
@@ -124,24 +100,6 @@ public class GroundWeaponPickup : MonoBehaviour,IInteractable
     }
 
     #endregion
-
-    #endregion
-
-
-    #region 可视化效果
-
-    void Update()
-    {
-        // 悬浮旋转动画
-        transform.Rotate(Vector3.up, rotateSpeed * Time.deltaTime, Space.World);
-
-        // 上下浮动
-        if (floatAmplitude > 0f)
-        {
-            float offset = Mathf.Sin((Time.time - spawnTime) * floatSpeed) * floatAmplitude;
-            transform.position = startPosition + Vector3.up * offset;
-        }
-    }
 
     #endregion
 

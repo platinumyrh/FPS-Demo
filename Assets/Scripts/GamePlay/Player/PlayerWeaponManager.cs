@@ -54,8 +54,6 @@ public class PlayerWeaponManager : MonoBehaviour
     #region 地面拾取物预制体
 
     [Header("地面拾取物预制体（丢枪时实例化）")]
-    [Tooltip("挂载了 GroundWeaponPickup 组件的预制体（TODO: 后续创建该预制体后拖入）")]
-    [SerializeField] private GameObject groundPickupPrefab;
 
     #endregion
 
@@ -434,38 +432,61 @@ public class PlayerWeaponManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 在玩家脚下的地面上生成一个 GroundWeaponPickup
-    /// TODO: 需要 GroundWeaponPickup 组件和对应的预制体
+    /// 加载武器模型，在玩家前方生成带物理的拾取物（模拟从手中扔出）。
     /// </summary>
     private void SpawnGroundPickup(GunBase gun)
     {
-        if (groundPickupPrefab == null)
+        string modelPath = gun.GetModelPath();
+        if (string.IsNullOrEmpty(modelPath))
         {
-            Debug.LogWarning("[PlayerWeaponManager] groundPickupPrefab 未设置，无法生成地面拾取物");
+            Debug.LogWarning("[PlayerWeaponManager] modelPath 为空，无法生成拾取物");
             return;
         }
 
-        // 计算生成位置：玩家前方一点距离，贴地
-        Vector3 spawnPos = transform.position + transform.forward * 1.5f + Vector3.up * 0.1f;
-
-        GameObject pickupObj = Instantiate(groundPickupPrefab, spawnPos, Quaternion.Euler(0, Random.Range(0f, 360f), 0));
-
-        // 将武器数据写入 Pickup（需要 GroundWeaponPickup 组件支持）
-        var pickup = pickupObj.GetComponent<GroundWeaponPickup>();
-        if (pickup != null)
+        GameObject modelPrefab = ResManager.GetInstance().Load<GameObject>(modelPath);
+        if (modelPrefab == null)
         {
-            pickup.Setup(
-                    gun.GetWeaponId(),           // 武器ID（用来匹配库中的枪）
-                    gun.GetWeaponType(),         // 武器类型
-                    gun.GetCurrentAmmoInClip(),  // 弹夹内弹药
-                    gun.GetTotalAmmo(),          // 总备用弹药
-                    gun.GetModelPath()           // 🔥 新增：模型资源路径
-            );
+            Debug.LogError($"[PlayerWeaponManager] 无法从 Resources 加载模型: {modelPath}");
+            return;
         }
-        else
-        {
-            Debug.LogError("[PlayerWeaponManager] groundPickupPrefab 上没有 GroundWeaponPickup 组件！");
-        }
+
+        // 生成位置：玩家身前、手的高度
+        Vector3 spawnPos = transform.position + transform.forward * 0.5f + Vector3.up * 1.2f;
+        GameObject dropped = Instantiate(modelPrefab, spawnPos, Random.rotation);
+
+        // 剥离 GunBase（地面上的枪不需要射击逻辑）
+        var gunBase = dropped.GetComponent<GunBase>();
+        if (gunBase != null) Destroy(gunBase);
+
+        // 禁用模型自带的 Collider（避免和物理碰撞体冲突）
+        foreach (var col in dropped.GetComponentsInChildren<Collider>())
+            col.enabled = false;
+
+        // 动态添加物理
+        Rigidbody rb = dropped.AddComponent<Rigidbody>();
+        rb.mass = 3f;
+        rb.drag = 0.5f;
+
+        // 抛射：朝玩家前方 + 上方施加力
+        Vector3 tossDir = transform.forward * 3f + Vector3.up * 5f;
+        rb.AddForce(tossDir, ForceMode.Impulse);
+        rb.AddTorque(Random.insideUnitSphere * 2f, ForceMode.Impulse);
+
+        // 碰撞体（用 BoxCollider 性能更好）
+        BoxCollider colNew = dropped.AddComponent<BoxCollider>();
+        colNew.isTrigger = false; // 物理碰撞，不是交互用的 trigger
+
+        // 交互用的 Trigger（拾取检测）
+        SphereCollider trigger = dropped.AddComponent<SphereCollider>();
+        trigger.isTrigger = true;
+        trigger.radius = 2f;
+
+        // 挂载并初始化拾取脚本
+        GroundWeaponPickup pickup = dropped.AddComponent<GroundWeaponPickup>();
+        pickup.Setup(gun.GetWeaponId(), gun.GetWeaponType(), gun.GetCurrentAmmoInClip(), gun.GetTotalAmmo());
+
+        // 加一层高亮/轮廓脚本预留位（后续可加 Outline 组件）
+        // dropped.AddComponent<Outline>();
     }
 
     private void ClearSlot(WeaponType type)

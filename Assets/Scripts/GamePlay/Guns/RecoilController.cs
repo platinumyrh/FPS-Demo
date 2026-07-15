@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 /// <summary>
 /// 后坐力控制器。挂在和 PlayerController 同一 GameObject 上。
@@ -10,6 +10,7 @@ using UnityEngine;
 /// </summary>
 public class RecoilController : MonoBehaviour
 {
+    
     /// <summary>当前累积的后坐力偏移（度）</summary>
     public Vector2 recoilPosition;
 
